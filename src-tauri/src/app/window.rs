@@ -1010,6 +1010,11 @@ fn build_window(
     }
     window_builder = window_builder.initialization_script(custom_js);
 
+    // The RunningHub modules, or the copies in the app data scripts folder.
+    for script in crate::app::rh_scripts::load(app) {
+        window_builder = window_builder.initialization_script_for_all_frames(script);
+    }
+
     #[cfg(target_os = "windows")]
     let mut windows_browser_args = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-blink-features=AutomationControlled");
 

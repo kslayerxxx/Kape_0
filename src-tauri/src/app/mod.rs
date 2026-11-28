@@ -26,6 +26,7 @@ pub mod passkey;
 #[cfg(target_os = "macos")]
 pub mod popup_close;
 pub mod recovery;
+pub mod rh_scripts;
 #[cfg(target_os = "macos")]
 pub mod script_dialogs;
 pub mod setup;

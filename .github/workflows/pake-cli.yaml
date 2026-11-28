@@ -10,7 +10,7 @@ on:
       platform:
         description: "Platform"
         required: true
-        default: "macos-latest"
+        default: "windows-latest"
         type: choice
         options:
           - "windows-latest"
@@ -19,9 +19,11 @@ on:
       url:
         description: "Website URL"
         required: true
+        default: "https://www.runninghub.ai"
       name:
         description: "App name (lowercase for Linux)"
         required: true
+        default: "RunningHub"
       icon:
         description: "Icon URL, auto-fetch if empty"
         required: false
@@ -57,7 +59,7 @@ on:
         description: "Allow sites to open new windows"
         required: false
         type: boolean
-        default: false
+        default: true
       multi_arch:
         description: "Universal binary (macOS only)"
         required: false
@@ -185,8 +187,13 @@ jobs:
           INPUT_NEW_WINDOW: ${{ inputs.new_window }}
           INPUT_MULTI_ARCH: ${{ inputs.multi_arch }}
           INPUT_TARGETS: ${{ inputs.targets }}
+          # An internal error then ends only its own thread where it can, not
+          # every window. The binary is a few MB larger.
+          CARGO_PROFILE_RELEASE_PANIC: unwind
         run: |
           $args = $env:INPUT_URL, "--name", $env:INPUT_NAME
+          # One process holds every window: launching again opens another one.
+          $args += "--show-system-tray", "--multi-window", "--keep-binary"
 
           # Empty environment variables are unset on Windows, so test for null too.
           if (-not [string]::IsNullOrEmpty($env:INPUT_ICON)) {
@@ -227,6 +234,7 @@ jobs:
 
           Write-Host "Running: node dist/cli.js $($args -join ' ')"
           node dist/cli.js $args
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           git checkout -- src-tauri/Cargo.lock
 
@@ -275,10 +283,13 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
-      - name: Upload MSI (Windows)
+      - name: Upload Windows installer and standalone EXE
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v6
         with:
           name: ${{ inputs.name }}-Windows
-          path: ${{ inputs.name }}.msi
+          path: |
+            *.msi
+            *.exe
+          if-no-files-found: error
           retention-days: 3
