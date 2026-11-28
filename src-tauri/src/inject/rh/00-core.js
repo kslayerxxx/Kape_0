@@ -91,6 +91,7 @@
     function isTopDocument() {
       return window === window.top;
     }
+    var IS_TOP = isTopDocument();
     var IS_POPUP = !!(window.opener && window.opener !== window);
     var IS_COMFY_DOC = /comfyui\.html/i.test(location.pathname);
     var IS_WORKFLOW_PAGE =
