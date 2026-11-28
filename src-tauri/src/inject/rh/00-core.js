@@ -16,6 +16,7 @@
 
   // A popup starts at about:blank and shares its window object with the page it
   // then loads, so leave no flags behind there.
+  if (location.href === "about:blank" && window === window.top) healPopup();
   if (!/^https?:$/.test(location.protocol)) return;
   if (window.__RH_EXT_INITIALIZED__ === true) return;
 
@@ -28,6 +29,24 @@
   if (!hostReady()) return;
   start();
 
+  /* WebView2 skips every startup script on the first page of a window opened
+   * straight at an address (a native "open in new window", for one): that page
+   * takes over the blank page's window object. A timer set on the blank page
+   * survives into it, so it watches for that page and reloads it once, after
+   * which the scripts run. Where they ran already, the flag is set and nothing
+   * happens. window.open calls avoid the reload, see 10-session.js. */
+  function healPopup() {
+    var ticks = 0;
+    var timer = setInterval(function () {
+      if (/^https?:$/.test(location.protocol)) {
+        clearInterval(timer);
+        if (window.__RH_EXT_INITIALIZED__ === undefined && hostReady())
+          location.reload();
+      } else if (++ticks > 600) {
+        clearInterval(timer);
+      }
+    }, 100);
+  }
 
   function start() {
     if (window.__RH_EXT_INITIALIZED__ === true) return;
@@ -273,6 +292,7 @@
       reuseWorkflowWindow: false,
       trimExtensions: false, // one switch, conservative list, reversible
       sameWindowWorkflows: false,
+      minimapLeft: true,
     };
     var CANVAS_BG = "#101012";
     var WIRE_WIDTH = 4;

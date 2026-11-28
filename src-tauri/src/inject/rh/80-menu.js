@@ -17,6 +17,7 @@
       reuseWorkflowWindow: "Reuse one workflow window",
       trimExtensions: "Trim unused ComfyUI extensions",
       sameWindowWorkflows: "Open workflows in same window",
+      minimapLeft: "Minimap and zoom bar on the left",
     };
 
     function createFloatingMenu() {

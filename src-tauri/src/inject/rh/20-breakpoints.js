@@ -32,15 +32,25 @@
       }
     }
 
-    /* Only the task that is running may be cancelled, never a queued one. */
-    function findRunningCancel() {
+    function taskIdOf(item) {
+      var el = item.querySelector(".rh-task-id");
+      return el ? (el.textContent || "").trim() : "";
+    }
+    /* Only a running task may be cancelled, never a queued one. With an id,
+     * only that task, also after the site has redrawn its list. */
+    function findRunningCancel(id) {
       var items = topDoc().querySelectorAll(".rh-task-item");
       for (var i = 0; i < items.length; i++) {
         if (!items[i].querySelector(".task-status-running")) continue;
+        if (id && taskIdOf(items[i]) !== id) continue;
         var btn = items[i].querySelector(".rh-cancel-btn");
         if (btn) return { item: items[i], btn: btn };
       }
       return null;
+    }
+    function siteMessageText() {
+      var root = topDoc().getElementById("rh-message-root");
+      return (root && root.textContent) || "";
     }
     function cancelDiagnostics() {
       var d = topDoc();
@@ -66,47 +76,49 @@
       ].join(" ");
     }
 
-    var cancelBusy = false;
+    /* RunningHub takes a task off its list as soon as Cancel is clicked, puts it
+     * back if the request fails, and shows a success message once the server
+     * agrees. So a missing task proves nothing: click again whenever it returns,
+     * and finish on the message. */
+    var cancelRun = null;
     function triggerRHInterrupt(t) {
-      if (cancelBusy) return;
-      cancelBusy = true;
+      // One cancel at a time: a repeated signal must not move on to the next
+      // task while this one is off the list awaiting the server.
+      if (cancelRun) return;
+      var run = (cancelRun = { id: "", item: null });
       var iWin = t && t.win ? t.win : window;
       rhToast("🛑 Breakpoint hit — cancelling…");
       if (config.expandTaskPanel) expandTaskPanel();
       var MAX_CLICKS = 8,
         CLICK_GAP = 800,
-        DEADLINE = Date.now() + 30000;
-      var target = null,
-        targetId = "",
+        PATIENCE = 30000;
+      var deadline = Date.now() + PATIENCE,
+        before = siteMessageText(),
         clicks = 0,
         nudges = 0;
-      function taskId(item) {
-        var el = item.querySelector(".rh-task-id");
-        return el ? (el.textContent || "").trim() : "";
-      }
-      /* Every click goes to the task found first, so retries over a slow
-       * connection can never cancel the one queued behind it. */
       (function tick() {
         if (destroyed) return;
-        if (!target) {
-          var hit = findRunningCancel();
-          if (hit) {
-            target = hit.item;
-            targetId = taskId(target);
-          }
+        var hit = findRunningCancel(run.id);
+        if (hit && !run.item) {
+          run.item = hit.item;
+          run.id = taskIdOf(hit.item);
+        } else if (hit && !run.id && hit.item !== run.item) {
+          hit = null; // without an id, only the very same row counts
         }
+        var said = siteMessageText();
         if (
-          target &&
           clicks &&
-          (!target.isConnected ||
-            taskId(target) !== targetId ||
-            !target.querySelector(".task-status-running"))
+          !hit &&
+          said !== before &&
+          /success|成功|cancell?ed|已取消/i.test(said) &&
+          !/fail|失败/i.test(said)
         ) {
-          cancelBusy = false;
-          rhToast("✅ Task is no longer running");
+          cancelRun = null;
+          rhToast("✅ Cancel confirmed by RunningHub");
           return;
         }
-        if (clicks < MAX_CLICKS) {
+        // Once the task has been seen, act only while it is on the list.
+        if (clicks < MAX_CLICKS && (hit || !run.item)) {
           // Secondary nudge; harmless if the backend ignores it.
           try {
             if (
@@ -118,25 +130,23 @@
           } catch (e) {
             warn("interrupt", e);
           }
-          var btn =
-            target &&
-            target.isConnected &&
-            target.querySelector(".rh-cancel-btn");
-          if (btn) {
-            btn.click();
+          if (hit) {
+            hit.btn.click();
+            deadline = Date.now() + PATIENCE;
             if (++clicks === 1) rhToast("🛑 Cancel clicked");
           }
         }
-        // After the last click, keep waiting for a slow confirmation.
-        if (Date.now() < DEADLINE) {
+        if (Date.now() < deadline) {
           setTimeout(tick, CLICK_GAP);
           return;
         }
-        cancelBusy = false;
-        rhToast(
-          "⚠️ Cancel not confirmed — check the task list. " +
-            cancelDiagnostics(),
-          9000,
-        );
+        cancelRun = null;
+        if (clicks && !hit) rhToast("✅ Task has left the running list");
+        else
+          rhToast(
+            "⚠️ Cancel not confirmed — check the task list. " +
+              cancelDiagnostics(),
+            9000,
+          );
       })();
     }

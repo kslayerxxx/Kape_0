@@ -26,6 +26,7 @@
         t = resolveEngineTarget();
         if (t) {
           injectCanvasCSS(t);
+          injectLayoutCSS(t);
           attachEngine(t);
           ensureOverlay(t);
           rememberBundle(t);
@@ -99,7 +100,7 @@
       });
       try {
         if (engineTarget && engineTarget.doc) {
-          ["rh-graph-overlay", "rh-canvas-perf-style"].forEach(function (id) {
+          ["rh-graph-overlay", "rh-canvas-perf-style", "rh-layout-style"].forEach(function (id) {
             var el = engineTarget.doc.getElementById(id);
             if (el && el.parentNode) el.parentNode.removeChild(el);
           });

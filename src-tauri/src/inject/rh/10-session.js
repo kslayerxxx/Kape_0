@@ -110,12 +110,30 @@
         return false;
       }
     }
+    /* A window opened straight at an address gets no startup scripts on its
+     * first page (see healPopup in 00-core.js). Opened blank and then sent
+     * there, it gets them all and loads only once. Returns the address to send
+     * it to, or null to leave the call as it is: other sites keep the browser's
+     * own behaviour, and a noopener window cannot be sent anywhere (it gets its
+     * scripts anyway). */
+    function blankFirstAddress(w, url, target, features) {
+      if (!url || /^_(self|parent|top)$/i.test(target || "")) return null;
+      if (/\bno(opener|referrer)\b/i.test(features || "")) return null;
+      var u = new URL(String(url), w.location.href);
+      if (!/^https?:$/.test(u.protocol)) return null;
+      return /(^|\.)runninghub\.ai$/i.test(u.hostname) ||
+        u.host === w.location.host
+        ? u.href
+        : null;
+    }
     function patchWindowOpen(w) {
       if (!w || w.__RH_OPEN_PATCHED__) return;
       w.__RH_OPEN_PATCHED__ = true;
       var orig = w.open.bind(w);
       try {
         w.open = function (url, target, features) {
+          var name = target,
+            spec = features;
           try {
             if (isWorkflowUrl(url)) {
               if (config.sameWindowWorkflows) {
@@ -124,17 +142,19 @@
               }
               // Reusing one named window keeps ComfyUI's bundle warm in that
               // webview, which is the biggest available load-time win.
-              var name = config.reuseWorkflowWindow ? "rhWorkflow" : target;
-              return orig(
-                url,
-                name,
-                "width=1400,height=900,resizable=yes,scrollbars=yes",
-              );
+              if (config.reuseWorkflowWindow) name = "rhWorkflow";
+              spec = "width=1400,height=900,resizable=yes,scrollbars=yes";
+            }
+            var address = blankFirstAddress(w, url, name, spec);
+            if (address) {
+              var child = orig("", name || "_blank", spec);
+              if (child) child.location.href = address;
+              return child;
             }
           } catch (e) {
             warn("open patch", e);
           }
-          return orig(url, target, features);
+          return orig(url, name, spec);
         };
       } catch (e) {
         warn("cannot patch window.open", e);

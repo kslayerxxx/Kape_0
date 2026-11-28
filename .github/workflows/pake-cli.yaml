@@ -288,8 +288,9 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: ${{ inputs.name }}-Windows
+          # By name: the toolchain setup leaves its own installers here too.
           path: |
-            *.msi
-            *.exe
+            ${{ inputs.name }}.msi
+            ${{ inputs.name }}.exe
           if-no-files-found: error
           retention-days: 3

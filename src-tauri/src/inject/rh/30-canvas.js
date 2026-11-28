@@ -17,6 +17,12 @@
     function engineTargetAlive() {
       if (!engineTarget) return false;
       if (engineTarget.host && !engineTarget.host.isConnected) return false;
+      try {
+        // A reloaded frame keeps its window handle but gets a new document.
+        if (engineTarget.win.document !== engineTarget.doc) return false;
+      } catch (_) {
+        return false;
+      }
       return frameHasLiveCanvas(engineTarget.win);
     }
     // Depth-limited search so a wrapper frame can never strand the engine.
@@ -201,6 +207,26 @@
         }
       } catch (_) {}
     }
+    function injectLayoutCSS(t) {
+      if (!config.minimapLeft) return;
+      try {
+        var d = t.doc;
+        if (d.getElementById("rh-layout-style")) return;
+        var st = d.createElement("style");
+        st.id = "rh-layout-style";
+        // The minimap, the toolbar below it and the toolbar's zoom pop-up. The
+        // reversed row keeps the minimap at the edge when its settings open.
+        st.textContent =
+          ".minimap-main-container,.right-0.z-1300[class*='bottom-[62px]']" +
+          "{left:12px !important;right:auto !important;}" +
+          ".minimap-main-container.flex-row{flex-direction:row-reverse !important;}" +
+          "[role='toolbar'].floating-panel.ml-auto" +
+          "{margin-left:12px !important;margin-right:auto !important;}";
+        (d.head || d.documentElement).appendChild(st);
+      } catch (e) {
+        warn("layout css", e);
+      }
+    }
     function injectCanvasCSS(t) {
       if (!config.darkerGrid) return;
       try {
@@ -212,7 +238,9 @@
           "body,html{background-color:" +
           CANVAS_BG +
           " !important;}" +
-          "canvas#graph-canvas,canvas.lgraphcanvas,.graph-canvas-container canvas{" +
+          // The graph canvas only: extensions stack see-through canvases on top
+          // of it, and an opaque background on one of those blacks it out.
+          "canvas#graph-canvas{" +
           "background-color:" +
           CANVAS_BG +
           " !important;}" +
